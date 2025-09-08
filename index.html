@@ -51,9 +51,9 @@
       ffmpeg.on('log', e => log(e.message || JSON.stringify(e)));
       try {
         await ffmpeg.load({
-          coreURL: './js/workers/ffmpeg-core/ffmpeg-core.js',
-          wasmURL: './js/workers/ffmpeg-core/ffmpeg-core.wasm',
-          workerURL: './js/workers/ffmpeg-core/ffmpeg-core.worker.js'
+          coreURL: './workers/ffmpeg-core/ffmpeg-core.js',
+          wasmURL: './workers/ffmpeg-core/ffmpeg-core.wasm',
+          workerURL: './workers/ffmpeg-core/ffmpeg-core.worker.js'
         });
         log('FFmpeg loaded.');
         analyzeBtn.disabled = normalizeBtn.disabled = false;
