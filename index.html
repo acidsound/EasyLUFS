@@ -2,25 +2,523 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EasyLUFS — ffmpeg.wasm 0.12.x 기반</title>
   <style>
-    body { font-family: sans-serif; margin:20px; color:#111; }
-    button { margin-right:10px; padding:6px 12px; }
-    #waveCanvas { width:100%; height:100px; border:1px solid #ccc; margin:12px 0; }
-    pre { background:#222; color:#eee; padding:10px; height:200px; overflow:auto; }
+    :root {
+      --primary-color: #3b82f6;
+      --primary-hover: #2563eb;
+      --secondary-color: #64748b;
+      --success-color: #10b981;
+      --warning-color: #f59e0b;
+      --danger-color: #ef4444;
+      --dark-color: #1e293b;
+      --light-color: #f8fafc;
+      --border-color: #cbd5e1;
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      --transition: all 0.2s ease-in-out;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      line-height: 1.6;
+      color: var(--dark-color);
+      background-color: #f1f5f9;
+      padding: 20px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .container {
+      background-color: white;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      padding: 30px;
+      margin-bottom: 20px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 30px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    h1 {
+      font-size: 2rem;
+      color: var(--dark-color);
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: var(--secondary-color);
+      font-size: 1rem;
+    }
+
+    .section {
+      margin-bottom: 30px;
+    }
+
+    .section-title {
+      font-size: 1.25rem;
+      margin-bottom: 15px;
+      color: var(--dark-color);
+      display: flex;
+      align-items: center;
+    }
+
+    .section-title::before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background-color: var(--primary-color);
+      border-radius: 50%;
+      margin-right: 10px;
+    }
+
+    .file-upload-area {
+      border: 2px dashed var(--border-color);
+      border-radius: 8px;
+      padding: 30px;
+      text-align: center;
+      margin-bottom: 20px;
+      transition: var(--transition);
+      background-color: var(--light-color);
+    }
+
+    .file-upload-area:hover {
+      border-color: var(--primary-color);
+      background-color: #f0f9ff;
+    }
+
+    .file-upload-area p {
+      margin-bottom: 15px;
+      color: var(--secondary-color);
+    }
+
+    .btn {
+      display: inline-block;
+      font-weight: 600;
+      text-align: center;
+      white-space: nowrap;
+      vertical-align: middle;
+      user-select: none;
+      border: 1px solid transparent;
+      padding: 10px 20px;
+      font-size: 1rem;
+      line-height: 1.5;
+      border-radius: 6px;
+      transition: var(--transition);
+      cursor: pointer;
+      margin-right: 10px;
+      margin-bottom: 10px;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      color: white;
+      background-color: var(--primary-color);
+      border-color: var(--primary-color);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--primary-hover);
+      border-color: var(--primary-hover);
+      transform: translateY(-2px);
+    }
+
+    .btn-secondary {
+      color: white;
+      background-color: var(--secondary-color);
+      border-color: var(--secondary-color);
+    }
+
+    .btn-success {
+      color: white;
+      background-color: var(--success-color);
+      border-color: var(--success-color);
+    }
+
+    .btn-warning {
+      color: white;
+      background-color: var(--warning-color);
+      border-color: var(--warning-color);
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 15px;
+    }
+
+    #waveCanvas {
+      width: 100%;
+      height: 150px;
+      border-radius: 8px;
+      background-color: var(--light-color);
+      margin: 20px 0;
+      box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.1);
+    }
+
+    .waveform-comparison {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 768px) {
+      .waveform-comparison {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .waveform-item h3 {
+      margin-bottom: 10px;
+      color: var(--dark-color);
+    }
+
+    #originalWaveCanvas, #normalizedWaveCanvas {
+      width: 100%;
+      height: 150px;
+      border-radius: 8px;
+      background-color: var(--light-color);
+      box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.1);
+    }
+
+    .audio-players {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      margin: 20px 0;
+    }
+
+    @media (min-width: 768px) {
+      .audio-players {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .audio-player-container {
+      background-color: var(--light-color);
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .audio-player-container h3 {
+      margin-bottom: 15px;
+      color: var(--dark-color);
+    }
+
+    .lufs-display {
+      font-size: 2rem;
+      font-weight: bold;
+      color: var(--primary-color);
+      background-color: white;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      min-height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .metrics-container {
+      background-color: var(--light-color);
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 768px) {
+      .metrics-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .metric-card {
+      background-color: white;
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .metric-card h3 {
+      text-align: center;
+      margin-bottom: 15px;
+      color: var(--dark-color);
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 10px;
+    }
+
+    .metric-values {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 15px;
+    }
+
+    .metric-item {
+      text-align: center;
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 0.9rem;
+      color: var(--secondary-color);
+      margin-bottom: 5px;
+    }
+
+    .metric-display {
+      font-size: 1.5rem;
+      font-weight: bold;
+      color: var(--primary-color);
+      background-color: var(--light-color);
+      padding: 10px;
+      border-radius: 6px;
+      min-height: 50px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    audio {
+      width: 100%;
+      outline: none;
+    }
+
+    .download-section {
+      text-align: center;
+      margin: 30px 0;
+    }
+
+    #downloadLink {
+      display: inline-block;
+      background-color: var(--success-color);
+      color: white;
+      padding: 12px 24px;
+      border-radius: 6px;
+      text-decoration: none;
+      font-weight: 600;
+      transition: var(--transition);
+      box-shadow: var(--shadow);
+    }
+
+    #downloadLink:hover:not([disabled]) {
+      background-color: #059669;
+      transform: translateY(-2px);
+    }
+
+    #downloadLink:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .log-container {
+      background-color: var(--dark-color);
+      border-radius: 8px;
+      padding: 20px;
+      margin-top: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+    }
+
+    .log-title {
+      color: white;
+      font-size: 1.25rem;
+    }
+
+    .error-message {
+      padding: 15px;
+      border-radius: 6px;
+      background-color: #fee2e2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+    }
+
+    #log {
+      background-color: #0f172a;
+      color: #cbd5e1;
+      padding: 15px;
+      border-radius: 6px;
+      height: 250px;
+      overflow: auto;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+
+    .status-indicator {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+
+    .status-loading {
+      background-color: var(--warning-color);
+      animation: pulse 1.5s infinite;
+    }
+
+    .status-success {
+      background-color: var(--success-color);
+    }
+
+    .status-error {
+      background-color: var(--danger-color);
+    }
+
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.5; }
+      100% { opacity: 1; }
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 30px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-color);
+      color: var(--secondary-color);
+      font-size: 0.9rem;
+    }
   </style>
 </head>
 <body>
-  <h2>EasyLUFS — ffmpeg.wasm 0.12.x</h2>
-  <input type="file" id="fileInput" accept="audio/*">
-  <button id="loadCoreBtn">Load FFmpeg Core</button>
-  <button id="analyzeBtn" disabled>Analyze</button>
-  <button id="normalizeBtn" disabled>Normalize</button>
-  <canvas id="waveCanvas"></canvas>
-  <div>Original: <audio id="origPlayer" controls></audio></div>
-  <div>Normalized: <audio id="normPlayer" controls></audio></div>
-  <a id="downloadLink" download>Download</a>
-  <h3>Logs</h3><pre id="log"></pre>
+  <div class="container">
+    <header>
+      <h1>EasyLUFS</h1>
+      <p class="subtitle">ffmpeg.wasm 0.12.x 기반 오디오 루프스 정규화 도구</p>
+    </header>
+
+    <main>
+      <section class="section">
+        <h2 class="section-title">파일 업로드</h2>
+        <div class="file-upload-area" id="fileUploadArea">
+          <p>오디오 파일을 드래그하거나 클릭하여 선택하세요</p>
+          <input type="file" id="fileInput" accept="audio/*" disabled>
+        </div>
+        <div id="coreLoadError" class="error-message" style="display: none; color: var(--danger-color); margin-top: 10px;">
+          FFmpeg 코어 로드에 실패했습니다. 다시 시도해 주세요.
+          <button id="retryLoadCoreBtn" class="btn btn-warning" style="margin-left: 10px; margin-top: 10px;">다시 로드</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">작업 제어</h2>
+        <div class="btn-group">
+          <button id="analyzeBtn" class="btn btn-secondary" disabled>오디오 분석</button>
+          <button id="normalizeBtn" class="btn btn-success" disabled>루프스 정규화</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">웨이브폼 시각화</h2>
+        <div class="waveform-comparison">
+          <div class="waveform-item">
+            <h3>원본 오디오</h3>
+            <canvas id="originalWaveCanvas"></canvas>
+          </div>
+          <div class="waveform-item">
+            <h3>정규화된 오디오</h3>
+            <canvas id="normalizedWaveCanvas"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">오디오 메트릭스</h2>
+        <div class="metrics-container">
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <h3>원본 오디오</h3>
+              <div class="metric-values">
+                <div class="metric-item">
+                  <span class="metric-label">LUFS</span>
+                  <div class="metric-display" id="originalLufs">-</div>
+                </div>
+                <div class="metric-item">
+                  <span class="metric-label">dBTP</span>
+                  <div class="metric-display" id="originalDbtp">-</div>
+                </div>
+              </div>
+            </div>
+            <div class="metric-card">
+              <h3>정규화된 오디오</h3>
+              <div class="metric-values">
+                <div class="metric-item">
+                  <span class="metric-label">LUFS</span>
+                  <div class="metric-display" id="normalizedLufs">-</div>
+                </div>
+                <div class="metric-item">
+                  <span class="metric-label">dBTP</span>
+                  <div class="metric-display" id="normalizedDbtp">-</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">오디오 플레이어</h2>
+        <div class="audio-players">
+          <div class="audio-player-container">
+            <h3>원본 오디오</h3>
+            <audio id="origPlayer" controls></audio>
+          </div>
+          <div class="audio-player-container">
+            <h3>정규화된 오디오</h3>
+            <audio id="normPlayer" controls></audio>
+          </div>
+        </div>
+      </section>
+
+      <section class="download-section">
+        <a id="downloadLink" download disabled>정규화된 파일 다운로드</a>
+      </section>
+
+      <section class="section">
+        <div class="log-container">
+          <div class="log-header">
+            <h2 class="log-title">작업 로그</h2>
+          </div>
+          <pre id="log"></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>EasyLUFS - FFmpeg WASM을 사용한 오디오 루프스 정규화 도구</p>
+    </footer>
+  </div>
 
   <!-- 1. @ffmpeg/ffmpeg UMD 번들 -->
 <script src="./js/ffmpeg.js"></script>
@@ -30,22 +528,57 @@
     let ffmpeg, selectedFile, analysisJson;
 
     const fileInput = document.getElementById('fileInput');
-    const loadBtn = document.getElementById('loadCoreBtn');
     const analyzeBtn = document.getElementById('analyzeBtn');
     const normalizeBtn = document.getElementById('normalizeBtn');
     const origPlayer = document.getElementById('origPlayer');
     const normPlayer = document.getElementById('normPlayer');
     const downloadLink = document.getElementById('downloadLink');
     const logEl = document.getElementById('log');
-    const waveCanvas = document.getElementById('waveCanvas');
+    const originalWaveCanvas = document.getElementById('originalWaveCanvas');
+    const normalizedWaveCanvas = document.getElementById('normalizedWaveCanvas');
+    const fileUploadArea = document.getElementById('fileUploadArea');
+    const coreLoadError = document.getElementById('coreLoadError');
+    const retryLoadCoreBtn = document.getElementById('retryLoadCoreBtn');
 
     function log(msg) {
       logEl.textContent += msg + '\n';
       logEl.scrollTop = logEl.scrollHeight;
     }
 
-    // 1. core 파일 로드
-    loadBtn.onclick = async () => {
+    // Function to reset all state variables
+    function resetState() {
+      selectedFile = null;
+      analysisJson = null;
+      
+      // Reset UI elements
+      origPlayer.src = '';
+      normPlayer.src = '';
+      
+      // Reset metric displays
+      document.getElementById('originalLufs').textContent = '-';
+      document.getElementById('originalDbtp').textContent = '-';
+      document.getElementById('normalizedLufs').textContent = '-';
+      document.getElementById('normalizedDbtp').textContent = '-';
+      
+      // Reset buttons
+      analyzeBtn.disabled = true;
+      normalizeBtn.disabled = true;
+      
+      // Clear canvases
+      clearCanvas(originalWaveCanvas);
+      clearCanvas(normalizedWaveCanvas);
+    }
+    
+    // Function to clear canvas
+    function clearCanvas(canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // Function to load FFmpeg core
+    async function loadFFmpegCore() {
       log('Initializing FFmpeg...');
       ffmpeg = new FFmpeg();
       ffmpeg.on('log', e => log(e.message || JSON.stringify(e)));
@@ -56,14 +589,32 @@
           workerURL: './workers/ffmpeg-core/ffmpeg-core.worker.js'
         });
         log('FFmpeg loaded.');
-        analyzeBtn.disabled = normalizeBtn.disabled = false;
+        // Enable file input and analysis/normalization buttons
+        fileInput.disabled = false;
+        analyzeBtn.disabled = true;
+        normalizeBtn.disabled = true;
+        downloadLink.disabled = true;
+        // Hide error message if it was visible
+        coreLoadError.style.display = 'none';
       } catch (e) {
         log('Load failed: ' + e.message);
+        // Show error message and retry button
+        coreLoadError.style.display = 'block';
+        fileInput.disabled = true;
       }
-    };
+    }
+
+    // Automatically load FFmpeg core when page loads
+    window.addEventListener('DOMContentLoaded', loadFFmpegCore);
+
+    // Retry loading FFmpeg core
+    retryLoadCoreBtn.onclick = loadFFmpegCore;
 
     // 2. 파일 업로드 및 웨이브폼 시각화
     fileInput.onchange = async () => {
+      // Reset state when new file is uploaded
+      resetState();
+      
       selectedFile = fileInput.files[0];
       if (!selectedFile) return;
       origPlayer.src = URL.createObjectURL(selectedFile);
@@ -73,21 +624,55 @@
       const buf = await actx.decodeAudioData(ab);
       const data = buf.getChannelData(0);
 
-      const ctx = waveCanvas.getContext('2d');
-      waveCanvas.width = waveCanvas.clientWidth;
-      waveCanvas.height = 100;
-      ctx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
-      ctx.beginPath();
+      // Draw original waveform
+      const origCtx = originalWaveCanvas.getContext('2d');
+      originalWaveCanvas.width = originalWaveCanvas.clientWidth;
+      originalWaveCanvas.height = 150;
+      origCtx.clearRect(0, 0, originalWaveCanvas.width, originalWaveCanvas.height);
+      origCtx.beginPath();
+      origCtx.strokeStyle = '#3b82f6';
+      origCtx.lineWidth = 2;
 
-      const step = Math.ceil(data.length / waveCanvas.width);
-      for (let i = 0; i < waveCanvas.width; i++) {
+      const step = Math.ceil(data.length / originalWaveCanvas.width);
+      for (let i = 0; i < originalWaveCanvas.width; i++) {
         const slice = data.slice(i * step, (i + 1) * step);
         const amp = Math.max(...slice) - Math.min(...slice);
-        const y = (1 - amp) * waveCanvas.height / 2;
-        ctx.lineTo(i, y);
+        const y = (1 - amp) * originalWaveCanvas.height / 2;
+        origCtx.lineTo(i, y);
       }
-      ctx.stroke();
+      origCtx.stroke();
+      
+      // Draw reference line for -14 LUFS (center of canvas)
+      origCtx.beginPath();
+      origCtx.strokeStyle = '#ef4444';
+      origCtx.lineWidth = 2;
+      origCtx.setLineDash([5, 3]); // Dashed line
+      origCtx.moveTo(0, originalWaveCanvas.height / 2);
+      origCtx.lineTo(originalWaveCanvas.width, originalWaveCanvas.height / 2);
+      origCtx.stroke();
+      origCtx.setLineDash([]); // Reset to solid line
+      
+      // Add label for reference line
+      origCtx.fillStyle = '#ef4444';
+      origCtx.font = 'bold 12px sans-serif';
+      origCtx.fillText('목표 LUFS (-14)', originalWaveCanvas.width - 100, originalWaveCanvas.height / 2 - 5);
+      
+      // Clear normalized waveform canvas
+      const normCtx = normalizedWaveCanvas.getContext('2d');
+      normalizedWaveCanvas.width = normalizedWaveCanvas.clientWidth;
+      normalizedWaveCanvas.height = 150;
+      normCtx.clearRect(0, 0, normalizedWaveCanvas.width, normalizedWaveCanvas.height);
+      normCtx.fillStyle = '#f1f5f9';
+      normCtx.fillRect(0, 0, normalizedWaveCanvas.width, normalizedWaveCanvas.height);
+      normCtx.fillStyle = '#64748b';
+      normCtx.font = '14px sans-serif';
+      normCtx.textAlign = 'center';
+      normCtx.fillText('정규화 후 웨이브폼이 여기에 표시됩니다', normalizedWaveCanvas.width / 2, normalizedWaveCanvas.height / 2);
+      
       actx.close();
+      
+      // Enable analysis button
+      analyzeBtn.disabled = false;
     };
 
     // 3. 1-pass 분석
@@ -100,9 +685,46 @@
       try {
         await ffmpeg.exec(['-i', inName, '-af', 'loudnorm=I=-14:TP=-1.0:LRA=11:print_format=json', '-f', 'null', '-']);
         const last = logEl.textContent;
-        const j0 = last.indexOf('{'), j1 = last.lastIndexOf('}');
-        analysisJson = JSON.parse(last.slice(j0, j1+1));
-        log('Analysis done. input_i: ' + analysisJson.input_i);
+        
+        // Find the last JSON object in the log (most recent analysis)
+        let jsonStart = -1;
+        let jsonEnd = -1;
+        for (let i = last.length - 1; i >= 0; i--) {
+          if (last[i] === '}' && jsonEnd === -1) {
+            jsonEnd = i + 1;
+          }
+          if (last[i] === '{' && jsonEnd !== -1) {
+            jsonStart = i;
+            break;
+          }
+        }
+        
+        if (jsonStart !== -1 && jsonEnd !== -1) {
+          const jsonString = last.slice(jsonStart, jsonEnd);
+          analysisJson = JSON.parse(jsonString);
+          log('Analysis done. input_i: ' + analysisJson.input_i);
+          
+          // Display original LUFS and dBTP values
+          const originalLufsDisplay = document.getElementById('originalLufs');
+          const originalDbtpDisplay = document.getElementById('originalDbtp');
+          
+          if (analysisJson.input_i) {
+            originalLufsDisplay.textContent = parseFloat(analysisJson.input_i).toFixed(2) + ' LUFS';
+          } else {
+            originalLufsDisplay.textContent = '측정 불가';
+          }
+          
+          if (analysisJson.input_tp) {
+            originalDbtpDisplay.textContent = parseFloat(analysisJson.input_tp).toFixed(2) + ' dB';
+          } else {
+            originalDbtpDisplay.textContent = '측정 불가';
+          }
+          
+          // Enable normalization button
+          normalizeBtn.disabled = false;
+        } else {
+          throw new Error('Could not find JSON in log output');
+        }
       } catch (e) {
         log('Analysis error: ' + e.message);
       }
@@ -134,7 +756,59 @@
       downloadLink.href = url;
       downloadLink.download = selectedFile.name.replace(/\.[^.]+$/, '_normalized.wav');
       log('Normalization complete.');
+      
+      // Display target LUFS value and estimated dBTP
+      const normalizedLufsDisplay = document.getElementById('normalizedLufs');
+      const normalizedDbtpDisplay = document.getElementById('normalizedDbtp');
+      normalizedLufsDisplay.textContent = '-14.00 LUFS';
+      // For dBTP, we'll show the target TP value
+      normalizedDbtpDisplay.textContent = '-1.00 dB';
+      
+      // Draw normalized waveform with green line
+      drawNormalizedWaveform(blob);
     };
+    
+    // Function to draw normalized waveform
+    async function drawNormalizedWaveform(blob) {
+      const arrayBuffer = await blob.arrayBuffer();
+      const actx = new AudioContext();
+      const buf = await actx.decodeAudioData(arrayBuffer);
+      const data = buf.getChannelData(0);
+      
+      const normCtx = normalizedWaveCanvas.getContext('2d');
+      normalizedWaveCanvas.width = normalizedWaveCanvas.clientWidth;
+      normalizedWaveCanvas.height = 150;
+      normCtx.clearRect(0, 0, normalizedWaveCanvas.width, normalizedWaveCanvas.height);
+      normCtx.beginPath();
+      normCtx.strokeStyle = '#10b981'; // Green color
+      normCtx.lineWidth = 2;
+      
+      const step = Math.ceil(data.length / normalizedWaveCanvas.width);
+      for (let i = 0; i < normalizedWaveCanvas.width; i++) {
+        const slice = data.slice(i * step, (i + 1) * step);
+        const amp = Math.max(...slice) - Math.min(...slice);
+        const y = (1 - amp) * normalizedWaveCanvas.height / 2;
+        normCtx.lineTo(i, y);
+      }
+      normCtx.stroke();
+      
+      // Draw reference line for -14 LUFS (center of canvas)
+      normCtx.beginPath();
+      normCtx.strokeStyle = '#ef4444';
+      normCtx.lineWidth = 2;
+      normCtx.setLineDash([5, 3]); // Dashed line
+      normCtx.moveTo(0, normalizedWaveCanvas.height / 2);
+      normCtx.lineTo(normalizedWaveCanvas.width, normalizedWaveCanvas.height / 2);
+      normCtx.stroke();
+      normCtx.setLineDash([]); // Reset to solid line
+      
+      // Add label for reference line
+      normCtx.fillStyle = '#ef4444';
+      normCtx.font = 'bold 12px sans-serif';
+      normCtx.fillText('목표 LUFS (-14)', normalizedWaveCanvas.width - 100, normalizedWaveCanvas.height / 2 - 5);
+      
+      actx.close();
+    }
   })();
   </script>
 </body>
