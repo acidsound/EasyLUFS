@@ -1,0 +1,16 @@
+{
+  "name": "easylufs",
+  "version": "1.0.0",
+  "description": "A Single Page Application for audio loudness normalization using FFmpeg WASM.",
+  "main": "index.js",
+  "scripts": {
+    "start": "http-server . -p 8108",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "http-server": "^14.1.1"
+  }
+}

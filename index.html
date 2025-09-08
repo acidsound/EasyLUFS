@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>EasyLUFS — ffmpeg.wasm 0.12.x 기반</title>
+  <style>
+    body { font-family: sans-serif; margin:20px; color:#111; }
+    button { margin-right:10px; padding:6px 12px; }
+    #waveCanvas { width:100%; height:100px; border:1px solid #ccc; margin:12px 0; }
+    pre { background:#222; color:#eee; padding:10px; height:200px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h2>EasyLUFS — ffmpeg.wasm 0.12.x</h2>
+  <input type="file" id="fileInput" accept="audio/*">
+  <button id="loadCoreBtn">Load FFmpeg Core</button>
+  <button id="analyzeBtn" disabled>Analyze</button>
+  <button id="normalizeBtn" disabled>Normalize</button>
+  <canvas id="waveCanvas"></canvas>
+  <div>Original: <audio id="origPlayer" controls></audio></div>
+  <div>Normalized: <audio id="normPlayer" controls></audio></div>
+  <a id="downloadLink" download>Download</a>
+  <h3>Logs</h3><pre id="log"></pre>
+
+  <!-- 1. @ffmpeg/ffmpeg UMD 번들 -->
+<script src="./js/ffmpeg.js"></script>
+<script>
+    (async () => {
+    const { FFmpeg } = window.FFmpegWASM;   // UMD 번들이 전역에 FFmpeg 객체를 등록
+    let ffmpeg, selectedFile, analysisJson;
+
+    const fileInput = document.getElementById('fileInput');
+    const loadBtn = document.getElementById('loadCoreBtn');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const normalizeBtn = document.getElementById('normalizeBtn');
+    const origPlayer = document.getElementById('origPlayer');
+    const normPlayer = document.getElementById('normPlayer');
+    const downloadLink = document.getElementById('downloadLink');
+    const logEl = document.getElementById('log');
+    const waveCanvas = document.getElementById('waveCanvas');
+
+    function log(msg) {
+      logEl.textContent += msg + '\n';
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    // 1. core 파일 로드
+    loadBtn.onclick = async () => {
+      log('Initializing FFmpeg...');
+      ffmpeg = new FFmpeg();
+      ffmpeg.on('log', e => log(e.message || JSON.stringify(e)));
+      try {
+        await ffmpeg.load({
+          coreURL: '/public/ffmpeg-core/ffmpeg-core.js',
+          wasmURL: '/public/ffmpeg-core/ffmpeg-core.wasm',
+          workerURL: '/public/ffmpeg-core/ffmpeg-core.worker.js'
+        });
+        log('FFmpeg loaded.');
+        analyzeBtn.disabled = normalizeBtn.disabled = false;
+      } catch (e) {
+        log('Load failed: ' + e.message);
+      }
+    };
+
+    // 2. 파일 업로드 및 웨이브폼 시각화
+    fileInput.onchange = async () => {
+      selectedFile = fileInput.files[0];
+      if (!selectedFile) return;
+      origPlayer.src = URL.createObjectURL(selectedFile);
+
+      const ab = await selectedFile.arrayBuffer();
+      const actx = new AudioContext();
+      const buf = await actx.decodeAudioData(ab);
+      const data = buf.getChannelData(0);
+
+      const ctx = waveCanvas.getContext('2d');
+      waveCanvas.width = waveCanvas.clientWidth;
+      waveCanvas.height = 100;
+      ctx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
+      ctx.beginPath();
+
+      const step = Math.ceil(data.length / waveCanvas.width);
+      for (let i = 0; i < waveCanvas.width; i++) {
+        const slice = data.slice(i * step, (i + 1) * step);
+        const amp = Math.max(...slice) - Math.min(...slice);
+        const y = (1 - amp) * waveCanvas.height / 2;
+        ctx.lineTo(i, y);
+      }
+      ctx.stroke();
+      actx.close();
+    };
+
+    // 3. 1-pass 분석
+    analyzeBtn.onclick = async () => {
+      if (!ffmpeg || !selectedFile) return alert('Load core and select file first.');
+      log('Running first pass...');
+      const ext = selectedFile.name.split('.').pop();
+      const inName = 'input.'+ext;
+      ffmpeg.writeFile(inName, new Uint8Array(await selectedFile.arrayBuffer()));
+      try {
+        await ffmpeg.exec(['-i', inName, '-af', 'loudnorm=I=-14:TP=-1.0:LRA=11:print_format=json', '-f', 'null', '-']);
+        const last = logEl.textContent;
+        const j0 = last.indexOf('{'), j1 = last.lastIndexOf('}');
+        analysisJson = JSON.parse(last.slice(j0, j1+1));
+        log('Analysis done. input_i: ' + analysisJson.input_i);
+      } catch (e) {
+        log('Analysis error: ' + e.message);
+      }
+    };
+
+    // 4. 2-pass 정규화
+    normalizeBtn.onclick = async () => {
+      if (!analysisJson) return alert('Analyze first.');
+      log('Running normalization...');
+      const ext = selectedFile.name.split('.').pop();
+      const inName = 'input.'+ext, outName = 'norm.wav';
+      const p = analysisJson;
+      await ffmpeg.exec([
+        '-i', inName,
+        '-af', `loudnorm=I=-14:TP=-1.0:LRA=11:measured_I=${p.input_i}:measured_LRA=${p.input_lra}:measured_TP=${p.input_tp}:measured_thresh=${p.input_thresh}:offset=${p.target_offset || 0}:linear=true:print_format=summary`,
+        '-ar', '48000',    // 샘플링레이트 명시
+        '-ac', '2',        // 스테레오 강제
+        '-c:a', 'pcm_s16le', // wav 인코딩 보장
+        outName
+      ]);
+      const data = await ffmpeg.readFile(outName);
+      if (!data || data.length < 1000) {
+        log(`⚠️ Output file too small (${data.length} bytes). Normalization failed.`);
+        return;
+      }
+      const blob = new Blob([data.buffer], { type:'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      normPlayer.src = url;
+      downloadLink.href = url;
+      downloadLink.download = selectedFile.name.replace(/\.[^.]+$/, '_normalized.wav');
+      log('Normalization complete.');
+    };
+  })();
+  </script>
+</body>
+</html>
